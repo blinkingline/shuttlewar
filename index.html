@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Shuttlewars</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #080818;
+  color: #d0d0f0;
+  font-family: 'Courier New', monospace;
+  display: flex;
+  justify-content: center;
+  padding: 20px;
+  min-height: 100vh;
+}
+#game {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+  max-width: 1150px;
+}
+#grid-wrap { flex: 0 0 auto; }
+svg#grid { display: block; cursor: default; }
+
+/* Hex fills */
+.hex { stroke-width: 1.5; cursor: pointer; transition: fill 0.1s; }
+.hex-space    { fill: #131d35; stroke: #2c3a60; }
+.hex-valid    { fill: #0d2a0d; stroke: #2a7a2a; stroke-width: 2; }
+.hex-target   { fill: #2a0808; stroke: #cc3030; stroke-width: 2; }
+
+/* Shuttle 1 (white/blue) */
+.hex-s0       { fill: #c8c8e8; stroke: #8888cc; }
+.hex-s0-ghost { fill: #404060; stroke: #6060a0; stroke-dasharray: 4,2; }
+/* Shuttle 2 (teal) */
+.hex-s1       { fill: #00ccaa; stroke: #00ffcc; }
+.hex-s1-ghost { fill: #003322; stroke: #006644; stroke-dasharray: 4,2; }
+
+/* Satellites */
+.hex-laser    { fill: #cc9900; stroke: #ffcc00; }
+.hex-mine     { fill: #aa2200; stroke: #ff4400; }
+.hex-laser.hex-target { fill: #883300; stroke: #ff6600; }
+.hex-mine.hex-target  { fill: #660011; stroke: #ff2233; }
+
+/* Edges */
+.edge-label   { font-size: 9px; fill: #5577cc; text-anchor: middle; dominant-baseline: middle; }
+.edge-label-s { font-size: 9px; fill: #337744; text-anchor: middle; dominant-baseline: middle; }
+
+.hex-num        { font-size: 9px; fill: #4a5880; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.hex-piece-lbl  { font-size: 14px; font-weight: bold; fill: #fff; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.hex-piece-sub  { font-size: 8px; fill: #ffeeaa; text-anchor: middle; pointer-events: none; }
+.hex-piece-lbl2 { font-size: 14px; font-weight: bold; fill: #003322; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+
+/* Panel */
+#panel { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 230px; max-width: 280px; }
+h2 { font-size: 12px; color: #6688cc; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+.box { background: #0c1428; border: 1px solid #1c2a50; padding: 10px; }
+.sl { font-size: 12px; margin: 3px 0; }
+.sl.dead { color: #554; text-decoration: line-through; }
+.sl.warn { color: #e86; }
+
+#phase-box { background: #0a1a0a; border: 1px solid #1a4a1a; padding: 10px; font-size: 12px; color: #8ec88e; min-height: 44px; }
+#controls { display: flex; flex-direction: column; gap: 6px; }
+button { background: #101e38; color: #c0d0f0; border: 1px solid #2a3a60; padding: 7px 10px; cursor: pointer; font-family: 'Courier New', monospace; font-size: 12px; text-align: left; }
+button:hover:not(:disabled) { background: #182848; border-color: #4466aa; }
+button:disabled { opacity: 0.35; cursor: not-allowed; }
+button.primary { border-color: #335599; color: #aac8ff; }
+button.danger  { border-color: #553322; color: #ffaa88; }
+
+#log { flex: 1; overflow-y: auto; max-height: 340px; }
+#log-entries { font-size: 11px; }
+.le { color: #6878a0; margin: 1px 0; }
+.le.turn { color: #4466bb; font-weight: bold; margin-top: 6px; }
+.le.warn { color: #d07060; }
+.le.good { color: #60b070; }
+
+#score-box { display: flex; gap: 10px; }
+.score { flex: 1; text-align: center; }
+.score-val { font-size: 22px; font-weight: bold; }
+.score-label { font-size: 10px; color: #6688cc; }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="grid-wrap"><svg id="grid"></svg></div>
+  <div id="panel">
+    <div class="box" id="score-box">
+      <div class="score"><div class="score-val" id="sc-shuttle">0</div><div class="score-label">SHUTTLE</div></div>
+      <div class="score"><div class="score-val" id="sc-sat">0</div><div class="score-label">SATELLITES</div></div>
+    </div>
+    <div class="box" id="status-box"><h2>Status</h2><div id="status-content"></div></div>
+    <div id="phase-box">Press <b>New Game</b> to begin.</div>
+    <div id="controls">
+      <button id="btn-exit" class="primary" style="display:none">Exit via Spinward Edge</button>
+      <button id="btn-skip" class="danger"  style="display:none">Skip Laser Fire</button>
+      <button id="btn-advance" class="primary" style="display:none">Advance</button>
+      <div id="variant-select" style="display:none">
+        <div style="font-size:11px;color:#6688cc;margin-bottom:4px;letter-spacing:1px">VARIANT</div>
+        <label style="font-size:12px;cursor:pointer;display:block;margin:3px 0"><input type="radio" name="variant" value="standard" checked> Standard</label>
+        <label style="font-size:12px;cursor:pointer;display:block;margin:3px 0"><input type="radio" name="variant" value="supershuttle"> Supershuttle</label>
+        <label style="font-size:12px;cursor:pointer;display:block;margin:3px 0"><input type="radio" name="variant" value="totalshuttlewar"> Total Shuttlewar</label>
+      </div>
+      <button id="btn-new">New Game</button>
+    </div>
+    <div class="box" id="log"><h2>Combat Log</h2><div id="log-entries"></div></div>
+  </div>
+</div>
+
+<script>
+// ── Hex geometry ──────────────────────────────────────────────────────────────
+const SZ = 30, HW = Math.sqrt(3)*SZ, HH = 2*SZ, VS = HH*0.75, PAD = 36;
+
+function rc(h)      { return { r: Math.floor(h/10), c: h%10 }; }
+function hx(r,c)    { return r*10+c; }
+function valid(r,c) { return r>=1 && r<=6 && c>=0 && c<=9; }
+
+function center(h) {
+  const {r,c} = rc(h);
+  return { x: c*HW + (r%2===1 ? HW/2 : 0) + PAD + HW/2, y: (r-1)*VS + PAD + HH/2 };
+}
+
+function pts(h) {
+  const {x,y} = center(h);
+  return Array.from({length:6}, (_,i) => {
+    const a = Math.PI/3*i - Math.PI/6;
+    return `${x+SZ*Math.cos(a)},${y+SZ*Math.sin(a)}`;
+  }).join(' ');
+}
+
+function allHexes() {
+  const out=[];
+  for (let r=1;r<=6;r++) for (let c=0;c<=9;c++) out.push(hx(r,c));
+  return out;
+}
+
+function neighbors(h) {
+  const {r,c} = rc(h);
+  const odd = r%2===1;
+  const cands = odd
+    ? [[r-1,c],[r-1,c+1],[r,c-1],[r,c+1],[r+1,c],[r+1,c+1]]
+    : [[r-1,c-1],[r-1,c],[r,c-1],[r,c+1],[r+1,c-1],[r+1,c]];
+  return cands.filter(([rr,cc])=>valid(rr,cc)).map(([rr,cc])=>hx(rr,cc));
+}
+
+// Forward (spinward) moves — returns [{h, exits}]
+function fwdMoves(h) {
+  const {r,c} = rc(h);
+  const odd = r%2===1;
+  const cands = odd ? [[r-1,c+1],[r,c+1],[r+1,c+1]] : [[r-1,c],[r,c+1],[r+1,c]];
+  const out=[];
+  for (const [rr,cc] of cands) {
+    if (cc>=10)           out.push({h:null, exits:true});
+    else if (valid(rr,cc)) out.push({h:hx(rr,cc), exits:false});
+  }
+  return out;
+}
+
+function dist(a,b) {
+  const ax=rc(a).c-(rc(a).r-(rc(a).r&1))/2, az=rc(a).r, ay=-ax-az;
+  const bx=rc(b).c-(rc(b).r-(rc(b).r&1))/2, bz=rc(b).r, by=-bx-bz;
+  return (Math.abs(ax-bx)+Math.abs(ay-by)+Math.abs(az-bz))/2;
+}
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let G = null;
+const SETUPS = { A:[24,47,64], B:[15,38,55], C:[18,35,58] };
+const d6 = () => Math.floor(Math.random()*6)+1;
+
+// Accessor for the currently-active shuttle object
+function cs() { return G.shuttles[G.activeIdx]; }
+function onMapShuttles() { return G.shuttles.filter(s=>!s.dead && s.h!==null); }
+
+function newGame() {
+  const variant = document.querySelector('input[name="variant"]:checked').value;
+  const isTSW   = variant === 'totalshuttlewar';
+  const isSuper = variant === 'supershuttle';
+
+  // Satellite setup
+  let sats, setupLabel;
+  if (isTSW) {
+    // Use 2 of 3 setups: roll to exclude one, combine the other two (6 sats total)
+    const excRoll = d6();
+    const excKey = excRoll<=2?'A':excRoll<=4?'B':'C';
+    const keys = ['A','B','C'].filter(k=>k!==excKey);
+    sats = [
+      ...SETUPS[keys[0]].map((h,i)=>({id:i,   h, type:Math.random()<.5?'laser':'mine', dead:false})),
+      ...SETUPS[keys[1]].map((h,i)=>({id:i+3,  h, type:Math.random()<.5?'laser':'mine', dead:false})),
+    ];
+    setupLabel = keys[0]+'+'+keys[1];
+  } else {
+    const roll = d6();
+    const sk = roll<=2?'A':roll<=4?'B':'C';
+    sats = SETUPS[sk].map((h,i)=>({id:i, h, type:Math.random()<.5?'laser':'mine', dead:false}));
+    setupLabel = sk;
+  }
+
+  const numShuttles = isTSW ? 2 : 1;
+
+  G = {
+    shuttles: Array.from({length:numShuttles}, ()=>({
+      h: null, laserGone: false, dead: false, ghost: null, firesLeft: 0
+    })),
+    activeIdx: 0,
+    sats,
+    phase: 'entry',
+    sc: { shuttle:0, sat:0 },
+    turn: 1,
+    setupKey: setupLabel,
+    supershuttle: isSuper,
+    totalShuttlewar: isTSW,
+  };
+
+  clearLog();
+  log(`Setup ${setupLabel} — ${isTSW?'Total Shuttlewar':isSuper?'Supershuttle':'Standard'}`, 'turn');
+  G.sats.forEach(s=>log(`  Sat ${s.id+1} @ ${s.h}: ${s.type==='laser'?'LASER':'MINE'}`));
+  log(`=== Turn 1 ===`, 'turn');
+  doEntry();
+}
+
+// ── Phase helpers ─────────────────────────────────────────────────────────────
+
+function slabel() {
+  return G.totalShuttlewar ? ` ${G.activeIdx+1}` : '';
+}
+
+// Called when the active shuttle finishes its movement
+function onMoveDone() {
+  if (G.totalShuttlewar && G.activeIdx < G.shuttles.length-1) {
+    G.activeIdx++;
+    if (cs().dead) { onMoveDone(); return; }
+    if (cs().h === null) doEntry();
+    else enterMove1();
+  } else {
+    G.activeIdx = 0;
+    doSatMove();
+  }
+}
+
+// Called when the active shuttle finishes firing
+function onFireDone() {
+  cs().firesLeft = 0;
+  if (G.totalShuttlewar) {
+    const next = G.shuttles.findIndex((s,i)=> i > G.activeIdx && !s.dead && s.h!==null);
+    if (next !== -1) { G.activeIdx = next; doShuttleFire(); return; }
+  }
+  G.activeIdx = 0;
+  doSatFire();
+}
+
+// ── Phases ────────────────────────────────────────────────────────────────────
+
+function doEntry() {
+  const roll = d6();
+  const entryHex = roll*10;
+  cs().ghost = entryHex;
+  G.phase = 'entry-move2';
+  log(`Shuttle${slabel()} enters at ${entryHex} (die: ${roll})`);
+  render();
+}
+
+function enterMove1() {
+  const onMap = fwdMoves(cs().h).filter(m=>!m.exits&&m.h!==null);
+  if (onMap.length === 0) {
+    log(`Shuttle${slabel()} exits spinward edge.`);
+    cs().h = null; cs().ghost = null;
+    if (G.supershuttle) onMoveDone();
+    else doEntry(); // standard: re-enter same turn
+    return;
+  }
+  G.phase = 'move1'; cs().ghost = null; render();
+}
+
+function nextTurn() {
+  G.turn++;
+  log(`=== Turn ${G.turn} ===`, 'turn');
+  G.activeIdx = 0;
+  G.shuttles.forEach(s=>{ s.firesLeft=0; });
+  if (cs().dead) { onMoveDone(); return; }
+  if (cs().h === null) doEntry();
+  else enterMove1();
+}
+
+function doSatMove() {
+  G.phase = 'sat-move';
+  const targets = onMapShuttles();
+  if (targets.length === 0) { G.phase='next-turn'; render(); return; }
+
+  const otherSatHexes = (mine) => G.sats.filter(s=>!s.dead&&s!==mine).map(s=>s.h);
+  for (const mine of G.sats.filter(s=>s.type==='mine'&&!s.dead)) {
+    const nb = neighbors(mine.h).filter(h=>!otherSatHexes(mine).includes(h));
+    if (!nb.length) continue;
+    const nearestDist = n => Math.min(...targets.map(sh=>dist(n,sh.h)));
+    let best=nb[0], bd=nearestDist(nb[0]);
+    for (const n of nb) { const d=nearestDist(n); if(d<bd){bd=d;best=n;} }
+    if (best!==mine.h) { log(`Mine ${mine.id+1}: ${mine.h}→${best}`); mine.h=best; }
+  }
+  doMineCheck();
+}
+
+function doMineCheck() {
+  for (const mine of G.sats.filter(s=>s.type==='mine'&&!s.dead)) {
+    for (const sh of onMapShuttles()) {
+      if (mine.h === sh.h) {
+        G.activeIdx = G.shuttles.indexOf(sh);
+        log(`MINE DETONATION at ${sh.h}! (Shuttle${slabel()})`, 'warn');
+        mine.dead = true;
+        resolveDamage();
+        if (checkEnd()) return;
+        break;
+      }
+    }
+  }
+  if (checkEnd()) return;
+  // Start shuttle fire sequence at first living on-map shuttle
+  const first = G.shuttles.findIndex(s=>!s.dead&&s.h!==null);
+  if (first === -1) { doSatFire(); return; }
+  G.activeIdx = first;
+  doShuttleFire();
+}
+
+function doShuttleFire() {
+  if (cs().laserGone) {
+    log(`Shuttle${slabel()} laser destroyed — cannot fire.`);
+    onFireDone(); return;
+  }
+  if (cs().firesLeft === 0) cs().firesLeft = G.supershuttle ? 2 : 1;
+
+  const targets = G.sats.filter(s=>!s.dead && dist(cs().h,s.h)<=5);
+  if (!targets.length) {
+    log(`Shuttle${slabel()}: no targets in range.`);
+    onFireDone(); return;
+  }
+  G.phase = 'shuttle-fire';
+  const maxF = G.supershuttle ? 2 : 1;
+  const shotInfo = G.supershuttle ? ` (shot ${maxF-cs().firesLeft+1} of ${maxF})` : '';
+  log(`Shuttle${slabel()}: pick target (${targets.length} in range) or skip${shotInfo}.`);
+  render();
+}
+
+function doSatFire() {
+  G.phase = 'sat-fire';
+  for (const s of G.sats.filter(s=>s.type==='laser'&&!s.dead)) {
+    for (const sh of onMapShuttles()) {
+      G.activeIdx = G.shuttles.indexOf(sh);
+      const r = dist(s.h, sh.h);
+      if (r > 5) continue;
+      const eff=Math.max(r,1), roll=d6();
+      log(`Laser ${s.id+1} → Shuttle${slabel()} (range ${eff}): rolled ${roll} ${roll>eff?'HIT!':'miss'}`, roll>eff?'warn':'');
+      if (roll>eff) { resolveDamage(); if (checkEnd()) return; }
+    }
+  }
+  if (checkEnd()) return;
+  G.phase = 'next-turn';
+  render();
+}
+
+function resolveDamage() {
+  const roll = d6();
+  log(`  Damage roll: ${roll}`);
+  if (roll===1) {
+    cs().dead=true; G.sc.sat+=3;
+    log(`  Shuttle${slabel()} DESTROYED (+3 sat)`, 'warn');
+  } else if (roll<=3) {
+    if (cs().laserGone) {
+      cs().dead=true; G.sc.sat+=3;
+      log(`  Laser already gone — Shuttle${slabel()} DESTROYED (+3 sat)`, 'warn');
+    } else {
+      cs().laserGone=true; G.sc.sat+=2;
+      log(`  Shuttle${slabel()} laser destroyed (+2 sat)`, 'warn');
+    }
+  } else {
+    log('  No effect.', 'good');
+  }
+}
+
+function checkEnd() {
+  if (G.shuttles.every(s=>s.dead) || G.sats.every(s=>s.dead)) { endGame(); return true; }
+  return false;
+}
+
+function endGame() {
+  G.phase = 'game-over';
+  let ss=G.sc.shuttle, sat=G.sc.sat;
+  if (G.totalShuttlewar) { ss=Math.ceil(ss/2); sat=Math.ceil(sat/2); }
+  const diff=ss-sat, absDiff=Math.abs(diff);
+  const victor = diff>=0 ? 'SHUTTLE' : 'SATELLITES';
+  const levels = ['Pyrrhic Victory','Marginal Victory','Decisive Victory','Total Victory'];
+  log(`=== GAME OVER ===`, 'turn');
+  if (G.totalShuttlewar) log('(Victory points halved per Total Shuttlewar rules)');
+  log(`Shuttle: ${ss}pt  Satellites: ${sat}pt`);
+  log(`${victor} — ${levels[Math.min(absDiff,3)]}!`, diff>=0?'good':'warn');
+  render();
+}
+
+// ── Input ─────────────────────────────────────────────────────────────────────
+
+function onHexClick(h) {
+  if (!G) return;
+  switch (G.phase) {
+    case 'entry-move2': {
+      const moves = fwdMoves(cs().ghost).filter(m=>!m.exits&&m.h!==null);
+      if (!moves.find(m=>m.h===h)) return;
+      cs().h=h; cs().ghost=null;
+      log(`Shuttle${slabel()} → ${h}`);
+      onMoveDone();
+      break;
+    }
+    case 'move1': {
+      const moves = fwdMoves(cs().h).filter(m=>!m.exits&&m.h!==null);
+      if (!moves.find(m=>m.h===h)) return;
+      if (G.supershuttle) {
+        cs().h=h; log(`Shuttle${slabel()} → ${h}`);
+        onMoveDone();
+      } else {
+        cs().ghost=h;
+        const onMap2 = fwdMoves(h).filter(m=>!m.exits&&m.h!==null);
+        if (onMap2.length === 0) {
+          log(`Shuttle${slabel()} → ${h}, exits spinward edge.`);
+          cs().h=null; cs().ghost=null; onMoveDone();
+        } else {
+          G.phase='move2'; render();
+        }
+      }
+      break;
+    }
+    case 'move2': {
+      const moves = fwdMoves(cs().ghost);
+      const chosen = moves.find(m=>m.h===h&&!m.exits);
+      if (!chosen) return;
+      cs().h=h; cs().ghost=null;
+      log(`Shuttle${slabel()} → ${h}`);
+      onMoveDone();
+      break;
+    }
+    case 'shuttle-fire': {
+      const s = G.sats.find(s=>!s.dead&&s.h===h);
+      if (!s || dist(cs().h,s.h)>5) return;
+      const r=dist(cs().h,s.h), eff=Math.max(r,1), roll=d6();
+      log(`Shuttle${slabel()} fires at Sat ${s.id+1} @ ${s.h} (range ${eff}): rolled ${roll} ${roll>eff?'HIT!':'miss'}`, roll>eff?'good':'');
+      if (roll>eff) {
+        s.dead=true; G.sc.shuttle++;
+        log(`Sat ${s.id+1} destroyed! (shuttle total: ${G.sc.shuttle}pt)`, 'good');
+        if (checkEnd()) return;
+      }
+      cs().firesLeft--;
+      if (cs().firesLeft > 0) { doShuttleFire(); return; }
+      onFireDone();
+      break;
+    }
+  }
+}
+
+function onExit() {
+  if (!G) return;
+  if (G.phase==='move2') {
+    cs().h=null; cs().ghost=null;
+    log(`Shuttle${slabel()} exits spinward edge.`);
+    onMoveDone();
+  } else if (G.phase==='move1') {
+    cs().h=null; cs().ghost=null;
+    if (G.supershuttle) {
+      log(`Shuttle${slabel()} exits spinward edge.`);
+      onMoveDone();
+    } else {
+      log(`Shuttle${slabel()} exits spinward edge — re-entering...`);
+      doEntry();
+    }
+  }
+}
+
+function onSkip() {
+  if (!G || G.phase!=='shuttle-fire') return;
+  cs().firesLeft--;
+  if (cs().firesLeft > 0) { log(`Shuttle${slabel()} skips first shot.`); doShuttleFire(); return; }
+  log(`Shuttle${slabel()} holds fire.`);
+  onFireDone();
+}
+
+function onAdvance() {
+  if (G && G.phase==='next-turn') nextTurn();
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+
+function render() { renderGrid(); renderStatus(); renderPhase(); renderButtons(); }
+
+function renderGrid() {
+  const svg = document.getElementById('grid');
+  const svgW = 9*HW + HW/2 + PAD*2 + HW;
+  const svgH = 5*VS + HH + PAD*2;
+  svg.setAttribute('width', Math.ceil(svgW));
+  svg.setAttribute('height', Math.ceil(svgH));
+  svg.innerHTML = '';
+
+  // Compute highlights
+  const validMoves = new Set();
+  const targetSet  = new Set();
+  let showExit = false;
+
+  if (G) {
+    // Forward-move highlights for the active shuttle
+    const from = G.phase==='entry-move2' ? cs().ghost
+               : G.phase==='move1'       ? cs().h
+               : G.phase==='move2'       ? cs().ghost
+               : null;
+
+    if (from != null) {
+      const moves = fwdMoves(from);
+      moves.filter(m=>!m.exits&&m.h!==null).forEach(m=>validMoves.add(m.h));
+      if (moves.some(m=>m.exits)) showExit = true;
+    }
+
+    if (G.phase==='shuttle-fire' && cs().h!==null) {
+      G.sats.filter(s=>!s.dead&&dist(cs().h,s.h)<=5).forEach(s=>targetSet.add(s.h));
+    }
+  }
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const el = (tag,attrs={}) => {
+    const e=document.createElementNS(svgNS,tag);
+    for (const [k,v] of Object.entries(attrs)) e.setAttribute(k,v);
+    return e;
+  };
+
+  // Edge labels
+  svg.appendChild(Object.assign(el('text',{x:PAD/2, y:svgH/2, class:'edge-label',
+    transform:`rotate(-90 ${PAD/2} ${svgH/2})`}), {textContent:'TRAILING'}));
+  svg.appendChild(Object.assign(el('text',{x:svgW-PAD/2, y:svgH/2, class:'edge-label-s',
+    transform:`rotate(90 ${svgW-PAD/2} ${svgH/2})`}), {textContent:'SPINWARD'}));
+
+  // Draw hexes
+  for (const h of allHexes()) {
+    const {x,y} = center(h);
+    const sat = G && G.sats.find(s=>!s.dead&&s.h===h);
+
+    // Determine which shuttle (if any) is here
+    let shuttleIdx = -1, ghostIdx = -1;
+    if (G) {
+      for (let i=0;i<G.shuttles.length;i++) {
+        if (!G.shuttles[i].dead && G.shuttles[i].h===h)     shuttleIdx=i;
+        if (!G.shuttles[i].dead && G.shuttles[i].ghost===h) ghostIdx=i;
+      }
+    }
+
+    let cls = 'hex ';
+    if      (shuttleIdx >= 0)                       cls += `hex-s${shuttleIdx}`;
+    else if (ghostIdx >= 0)                         cls += `hex-s${ghostIdx}-ghost`;
+    else if (sat && targetSet.has(h))               cls += `hex-${sat.type} hex-target`;
+    else if (sat)                                   cls += `hex-${sat.type}`;
+    else if (validMoves.has(h))                     cls += 'hex-valid';
+    else                                            cls += 'hex-space';
+
+    const poly = el('polygon',{points:pts(h),class:cls});
+    poly.addEventListener('click',()=>onHexClick(h));
+    svg.appendChild(poly);
+
+    // Hex number
+    const num = el('text',{x,y:y+SZ*0.38,class:'hex-num'});
+    num.textContent = h;
+    svg.appendChild(num);
+
+    // Piece labels
+    if (shuttleIdx>=0 || ghostIdx>=0) {
+      const idx = shuttleIdx>=0 ? shuttleIdx : ghostIdx;
+      const lblClass = idx===1 ? 'hex-piece-lbl2' : 'hex-piece-lbl';
+      svg.appendChild(Object.assign(el('text',{x,y:y-2,class:lblClass}),{textContent:'✦'}));
+      const sh = G.shuttles[idx];
+      if (sh.laserGone && shuttleIdx>=0) {
+        svg.appendChild(Object.assign(el('text',{x,y:y+14,class:'hex-piece-sub'}),{textContent:'no laser'}));
+      }
+      // Show shuttle number label when Total Shuttlewar
+      if (G.totalShuttlewar) {
+        svg.appendChild(Object.assign(el('text',{x:x+10,y:y-10,
+          style:`font-size:9px;fill:${idx===1?'#003322':'#8888cc'};text-anchor:middle;pointer-events:none`}),
+          {textContent:idx+1}));
+      }
+    } else if (sat) {
+      svg.appendChild(Object.assign(el('text',{x,y:y-1,class:'hex-piece-lbl'}),
+        {textContent:sat.type==='laser'?'L':'M'}));
+    }
+  }
+
+  // Spinward exit arrows
+  if (showExit && G) {
+    const from = G.phase==='entry-move2'?cs().ghost : G.phase==='move1'?cs().h : cs().ghost;
+    if (from) {
+      const {r} = rc(from);
+      const exitRows = r%2===1 ? [r-1,r,r+1] : [r];
+      for (const er of exitRows) {
+        if (er<1||er>6) continue;
+        const {x:rx,y:ry} = center(hx(er,9));
+        svg.appendChild(Object.assign(el('text',{
+          x:rx+HW/2+4, y:ry,
+          style:'font-size:14px;fill:#7a7a20;text-anchor:start;dominant-baseline:middle;pointer-events:none'
+        }),{textContent:'▶'}));
+      }
+    }
+  }
+
+  // Destroyed satellite markers
+  if (G) {
+    for (const s of G.sats.filter(s=>s.dead)) {
+      const {x,y}=center(s.h);
+      svg.appendChild(Object.assign(el('text',{x,y,
+        style:'font-size:10px;fill:#332244;text-anchor:middle;dominant-baseline:middle;pointer-events:none'
+      }),{textContent:'✕'}));
+    }
+  }
+}
+
+function renderStatus() {
+  document.getElementById('sc-shuttle').textContent = G ? G.sc.shuttle : 0;
+  document.getElementById('sc-sat').textContent     = G ? G.sc.sat    : 0;
+
+  const box = document.getElementById('status-content');
+  if (!G) { box.innerHTML=''; return; }
+
+  let h = `<div class="sl">Turn: ${G.turn} &nbsp;|&nbsp; Setup: ${G.setupKey}</div>`;
+  for (const [i,sh] of G.shuttles.entries()) {
+    const sp = sh.dead ? '<span style="color:#c44">DESTROYED</span>'
+             : sh.h===null ? 'Off map' : `Hex ${sh.h}`;
+    const num = G.totalShuttlewar ? ` ${i+1}` : '';
+    h += `<div class="sl${sh.dead?' dead':''}">Shuttle${num}: ${sp}</div>`;
+    if (sh.laserGone && !sh.dead)
+      h += `<div class="sl warn">⚠ Shuttle${num} laser destroyed</div>`;
+  }
+  for (const s of G.sats) {
+    const icon=s.type==='laser'?'[L]':'[M]';
+    const loc=s.dead?'destroyed':`hex ${s.h}`;
+    h += `<div class="sl${s.dead?' dead':''}">${icon} Sat ${s.id+1}: ${loc}</div>`;
+  }
+  box.innerHTML = h;
+}
+
+function renderPhase() {
+  const box = document.getElementById('phase-box');
+  if (!G) { box.innerHTML='Press <b>New Game</b> to begin.'; return; }
+  const sn = G.totalShuttlewar ? ` ${G.activeIdx+1}` : '';
+  const msgs = {
+    'entry':        `Rolling for Shuttle${sn} entry...`,
+    'entry-move2':  `Shuttle${sn} entered. <b>Click a green hex</b> for 2nd move.`,
+    'move1':        G.supershuttle
+                      ? `<b>Click a green hex</b> to move Shuttle${sn} (1 hex).`
+                      : `<b>Click a green hex</b> for Shuttle${sn}'s 1st move.`,
+    'move2':        `<b>Click a green hex</b> for Shuttle${sn}'s 2nd move.`,
+    'sat-move':     'Mine satellites moving...',
+    'shuttle-fire': `<b>Click a red-highlighted satellite</b> to fire (Shuttle${sn}), or skip.`,
+    'sat-fire':     'Laser satellites firing...',
+    'next-turn':    'Click <b>Advance</b> to begin next turn.',
+    'game-over':    'Game over! Click <b>New Game</b> to play again.',
+  };
+  box.innerHTML = msgs[G.phase] || G.phase;
+}
+
+function renderButtons() {
+  const btnExit    = document.getElementById('btn-exit');
+  const btnSkip    = document.getElementById('btn-skip');
+  const btnAdvance = document.getElementById('btn-advance');
+  const btnNew     = document.getElementById('btn-new');
+  const varSel     = document.getElementById('variant-select');
+
+  const showNew = !G || G.phase==='game-over';
+  btnNew.style.display = showNew ? '' : 'none';
+  varSel.style.display = showNew ? '' : 'none';
+
+  if (!G) {
+    btnExit.style.display=btnSkip.style.display=btnAdvance.style.display='none';
+    return;
+  }
+
+  const showExit = ['move1','move2'].includes(G.phase) && (() => {
+    const from = G.phase==='move1' ? cs().h : cs().ghost;
+    return from!=null && fwdMoves(from).some(m=>m.exits);
+  })();
+  btnExit.style.display    = showExit ? '' : 'none';
+  btnSkip.style.display    = G.phase==='shuttle-fire' ? '' : 'none';
+  btnAdvance.style.display = G.phase==='next-turn'    ? '' : 'none';
+}
+
+// ── Log ───────────────────────────────────────────────────────────────────────
+function log(msg, cls='') {
+  const e = document.createElement('div');
+  e.className = 'le'+(cls?' '+cls:'');
+  e.textContent = msg;
+  document.getElementById('log-entries').appendChild(e);
+  const logEl = document.getElementById('log');
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function clearLog() { document.getElementById('log-entries').innerHTML=''; }
+
+// ── Events ────────────────────────────────────────────────────────────────────
+document.getElementById('btn-new').addEventListener('click', ()=>{ newGame(); render(); });
+document.getElementById('btn-exit').addEventListener('click', onExit);
+document.getElementById('btn-skip').addEventListener('click', onSkip);
+document.getElementById('btn-advance').addEventListener('click', onAdvance);
+
+render();
+</script>
+</body>
+</html>
