@@ -231,6 +231,7 @@ function onMoveDone() {
     if (cs().h === null) doEntry();
     else enterMove1();
   } else {
+    if (checkMineCollisions()) return;
     G.activeIdx = 0;
     doSatMove();
   }
@@ -297,7 +298,8 @@ function doSatMove() {
   doMineCheck();
 }
 
-function doMineCheck() {
+// Returns true if the game ended due to a detonation.
+function checkMineCollisions() {
   for (const mine of G.sats.filter(s=>s.type==='mine'&&!s.dead)) {
     for (const sh of onMapShuttles()) {
       if (mine.h === sh.h) {
@@ -305,13 +307,16 @@ function doMineCheck() {
         log(`MINE DETONATION at ${sh.h}! (Shuttle${slabel()})`, 'warn');
         mine.dead = true;
         resolveDamage();
-        if (checkEnd()) return;
+        if (checkEnd()) return true;
         break;
       }
     }
   }
-  if (checkEnd()) return;
-  // Start shuttle fire sequence at first living on-map shuttle
+  return false;
+}
+
+function doMineCheck() {
+  if (checkMineCollisions()) return;
   const first = G.shuttles.findIndex(s=>!s.dead&&s.h!==null);
   if (first === -1) { doSatFire(); return; }
   G.activeIdx = first;
