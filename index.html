@@ -367,8 +367,8 @@ function resolveDamage() {
     log(`  Shuttle${slabel()} DESTROYED (+3 sat)`, 'warn');
   } else if (roll<=3) {
     if (cs().laserGone) {
-      cs().dead=true; G.sc.sat+=3;
-      log(`  Laser already gone — Shuttle${slabel()} DESTROYED (+3 sat)`, 'warn');
+      cs().dead=true; G.sc.sat+=1;
+      log(`  Laser already gone — Shuttle${slabel()} DESTROYED (+1 sat, 3 total)`, 'warn');
     } else {
       cs().laserGone=true; G.sc.sat+=2;
       log(`  Shuttle${slabel()} laser destroyed (+2 sat)`, 'warn');
