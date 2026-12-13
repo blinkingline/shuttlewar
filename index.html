@@ -3,81 +3,68 @@
 <head>
 <meta charset="UTF-8">
 <title>Shuttlewars</title>
+<link rel="stylesheet" href="vendor/geebkit/theme.css">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: #080818;
-  color: #d0d0f0;
-  font-family: 'Courier New', monospace;
-  display: flex;
-  justify-content: center;
-  padding: 20px;
-  min-height: 100vh;
-}
-#game {
-  display: flex;
-  gap: 16px;
-  width: 100%;
-  max-width: 1150px;
-}
+body { display: flex; justify-content: center; padding: 20px; font-size: 13px; }
+#game { display: flex; gap: 16px; width: 100%; max-width: 1150px; }
 #grid-wrap { flex: 0 0 auto; }
 svg#grid { display: block; cursor: default; }
 
 /* Hex fills */
 .hex { stroke-width: 1.5; cursor: pointer; transition: fill 0.1s; }
-.hex-space    { fill: #131d35; stroke: #2c3a60; }
-.hex-valid    { fill: #0d2a0d; stroke: #2a7a2a; stroke-width: 2; }
-.hex-target   { fill: #2a0808; stroke: #cc3030; stroke-width: 2; }
+.hex-space    { fill: #fff; stroke: #b6bfb4; }
+.hex-valid    { fill: #d4efd8; stroke: #2f7d45; stroke-width: 2; }
+.hex-target   { fill: #f9d2cc; stroke: #c0392b; stroke-width: 2; }
 
-/* Shuttle 1 (white/blue) */
-.hex-s0       { fill: #c8c8e8; stroke: #8888cc; }
-.hex-s0-ghost { fill: #404060; stroke: #6060a0; stroke-dasharray: 4,2; }
+/* Shuttle 1 (blue) */
+.hex-s0       { fill: #b8c6f0; stroke: #3f56b0; }
+.hex-s0-ghost { fill: #e3e9f8; stroke: #6a7fc8; stroke-dasharray: 4,2; }
 /* Shuttle 2 (teal) */
-.hex-s1       { fill: #00ccaa; stroke: #00ffcc; }
-.hex-s1-ghost { fill: #003322; stroke: #006644; stroke-dasharray: 4,2; }
+.hex-s1       { fill: #7fd9c4; stroke: #0a8a70; }
+.hex-s1-ghost { fill: #dff3ee; stroke: #3aa88f; stroke-dasharray: 4,2; }
 
 /* Satellites */
-.hex-laser    { fill: #cc9900; stroke: #ffcc00; }
-.hex-mine     { fill: #aa2200; stroke: #ff4400; }
-.hex-laser.hex-target { fill: #883300; stroke: #ff6600; }
-.hex-mine.hex-target  { fill: #660011; stroke: #ff2233; }
+.hex-laser    { fill: #f2c14e; stroke: #b07a00; }
+.hex-mine     { fill: #e8806a; stroke: #b8322a; }
+.hex-laser.hex-target { fill: #f0a35a; stroke: #c4571a; }
+.hex-mine.hex-target  { fill: #d9605a; stroke: #8a1a1a; }
 
 /* Edges */
-.edge-label   { font-size: 9px; fill: #5577cc; text-anchor: middle; dominant-baseline: middle; }
-.edge-label-s { font-size: 9px; fill: #337744; text-anchor: middle; dominant-baseline: middle; }
+.edge-label   { font-size: 9px; fill: #3f56b0; text-anchor: middle; dominant-baseline: middle; }
+.edge-label-s { font-size: 9px; fill: #2f7d45; text-anchor: middle; dominant-baseline: middle; }
 
-.hex-num        { font-size: 9px; fill: #4a5880; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
-.hex-piece-lbl  { font-size: 14px; font-weight: bold; fill: #fff; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
-.hex-piece-sub  { font-size: 8px; fill: #ffeeaa; text-anchor: middle; pointer-events: none; }
-.hex-piece-lbl2 { font-size: 14px; font-weight: bold; fill: #003322; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.hex-num        { font-size: 9px; fill: #8a958c; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.hex-piece-lbl  { font-size: 14px; font-weight: bold; fill: var(--ink); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.hex-piece-sub  { font-size: 8px; fill: var(--ink); text-anchor: middle; pointer-events: none; }
+.hex-piece-lbl2 { font-size: 14px; font-weight: bold; fill: var(--ink); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
 
 /* Panel */
 #panel { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 230px; max-width: 280px; }
-h2 { font-size: 12px; color: #6688cc; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
-.box { background: #0c1428; border: 1px solid #1c2a50; padding: 10px; }
+h2 { font-size: 12px; color: var(--ink-soft); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+.box { background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 10px; }
 .sl { font-size: 12px; margin: 3px 0; }
-.sl.dead { color: #554; text-decoration: line-through; }
-.sl.warn { color: #e86; }
+.sl.dead { color: var(--ink-soft); text-decoration: line-through; }
+.sl.warn { color: #c4571a; }
 
-#phase-box { background: #0a1a0a; border: 1px solid #1a4a1a; padding: 10px; font-size: 12px; color: #8ec88e; min-height: 44px; }
+#phase-box { background: #fff7d6; border: 2px solid var(--ink); border-radius: 12px; padding: 10px; font-size: 12px; color: var(--ink); min-height: 44px; }
 #controls { display: flex; flex-direction: column; gap: 6px; }
-button { background: #101e38; color: #c0d0f0; border: 1px solid #2a3a60; padding: 7px 10px; cursor: pointer; font-family: 'Courier New', monospace; font-size: 12px; text-align: left; }
-button:hover:not(:disabled) { background: #182848; border-color: #4466aa; }
-button:disabled { opacity: 0.35; cursor: not-allowed; }
-button.primary { border-color: #335599; color: #aac8ff; }
-button.danger  { border-color: #553322; color: #ffaa88; }
+button { font: inherit; font-weight: 650; font-size: 12px; background: #fff; color: var(--ink); border: 2px solid var(--ink); border-radius: 10px; padding: 7px 10px; cursor: pointer; box-shadow: 0 3px 0 var(--ink); text-align: center; }
+button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+button:disabled { opacity: 0.45; cursor: default; box-shadow: 0 3px 0 var(--ink-soft); }
+button.primary { background: var(--gold); }
+button.danger  { background: #f9d2cc; }
 
 #log { flex: 1; overflow-y: auto; max-height: 340px; }
 #log-entries { font-size: 11px; }
-.le { color: #6878a0; margin: 1px 0; }
-.le.turn { color: #4466bb; font-weight: bold; margin-top: 6px; }
-.le.warn { color: #d07060; }
-.le.good { color: #60b070; }
+.le { color: var(--ink-soft); margin: 1px 0; }
+.le.turn { color: var(--ink); font-weight: bold; margin-top: 6px; }
+.le.warn { color: #c4571a; }
+.le.good { color: #2f7d45; }
 
 #score-box { display: flex; gap: 10px; }
 .score { flex: 1; text-align: center; }
 .score-val { font-size: 22px; font-weight: bold; }
-.score-label { font-size: 10px; color: #6688cc; }
+.score-label { font-size: 10px; color: var(--ink-soft); }
 </style>
 </head>
 <body>
@@ -576,7 +563,7 @@ function renderGrid() {
       // Show shuttle number label when Total Shuttlewar
       if (G.totalShuttlewar) {
         svg.appendChild(Object.assign(el('text',{x:x+10,y:y-10,
-          style:`font-size:9px;fill:${idx===1?'#003322':'#8888cc'};text-anchor:middle;pointer-events:none`}),
+          style:`font-size:9px;fill:${idx===1?'#0a5a48':'#3f56b0'};text-anchor:middle;pointer-events:none`}),
           {textContent:idx+1}));
       }
     } else if (sat) {
@@ -596,7 +583,7 @@ function renderGrid() {
         const {x:rx,y:ry} = center(hx(er,9));
         svg.appendChild(Object.assign(el('text',{
           x:rx+HW/2+4, y:ry,
-          style:'font-size:14px;fill:#7a7a20;text-anchor:start;dominant-baseline:middle;pointer-events:none'
+          style:'font-size:14px;fill:#8a6a00;text-anchor:start;dominant-baseline:middle;pointer-events:none'
         }),{textContent:'▶'}));
       }
     }
@@ -607,7 +594,7 @@ function renderGrid() {
     for (const s of G.sats.filter(s=>s.dead)) {
       const {x,y}=center(s.h);
       svg.appendChild(Object.assign(el('text',{x,y,
-        style:'font-size:10px;fill:#332244;text-anchor:middle;dominant-baseline:middle;pointer-events:none'
+        style:'font-size:10px;fill:#4a3a66;text-anchor:middle;dominant-baseline:middle;pointer-events:none'
       }),{textContent:'✕'}));
     }
   }
@@ -622,7 +609,7 @@ function renderStatus() {
 
   let h = `<div class="sl">Turn: ${G.turn} &nbsp;|&nbsp; Setup: ${G.setupKey}</div>`;
   for (const [i,sh] of G.shuttles.entries()) {
-    const sp = sh.dead ? '<span style="color:#c44">DESTROYED</span>'
+    const sp = sh.dead ? '<span style="color:#b8322a">DESTROYED</span>'
              : sh.h===null ? 'Off map' : `Hex ${sh.h}`;
     const num = G.totalShuttlewar ? ` ${i+1}` : '';
     h += `<div class="sl${sh.dead?' dead':''}">Shuttle${num}: ${sp}</div>`;
