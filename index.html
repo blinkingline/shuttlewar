@@ -89,6 +89,7 @@ button.danger  { background: #f9d2cc; }
       </div>
       <button id="btn-new">New Game</button>
     </div>
+    <div id="bgg-box"></div>
     <div class="box" id="log"><h2>Combat Log</h2><div id="log-entries"></div></div>
   </div>
 </div>
@@ -198,6 +199,7 @@ function newGame() {
   };
 
   clearLog();
+  document.getElementById('bgg-box').textContent = '';
   log(`Setup ${setupLabel} — ${isTSW?'Total Shuttlewar':isSuper?'Supershuttle':'Standard'}`, 'turn');
   G.sats.forEach(s=>log(`  Sat ${s.id+1} @ ${s.h}: ${s.type==='laser'?'LASER':'MINE'}`));
   log(`=== Turn 1 ===`, 'turn');
@@ -381,7 +383,53 @@ function endGame() {
   if (G.totalShuttlewar) log('(Victory points halved per Total Shuttlewar rules)');
   log(`Shuttle: ${ss}pt  Satellites: ${sat}pt`);
   log(`${victor} — ${levels[Math.min(absDiff,3)]}!`, diff>=0?'good':'warn');
+  const variant = G.totalShuttlewar ? 'Total Shuttlewar' : G.supershuttle ? 'Supershuttle' : 'Standard';
+  const runId = reportSoloResult({ outcome: diff>=0 ? 'won' : 'lost', score: ss,
+    detail: `${variant}, setup ${G.setupKey}: shuttle ${ss} pt, satellites ${sat} pt (${levels[Math.min(absDiff,3)]}).` });
+  showBggButton(runId);
   render();
+}
+
+// ── Games Hub: result email and "Log to BGG" ──────────────────────────────────
+const HUB = 'https://games.geeb.us', BGG_ID = 7510; // BoardGameGeek id of Shuttlewars
+
+// Tell the hub the game ended so a signed-in player gets the result by email (guests and offline copies: nothing happens).
+function reportSoloResult(r) {
+  if (!/(^|\.)geeb\.us$/.test(location.hostname)) return '';
+  const id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+  try {
+    fetch(HUB + '/api/solo', { method: 'POST', credentials: 'include', keepalive: true, headers: { 'content-type': 'text/plain' },
+      body: JSON.stringify({ game: 'shuttlewar', outcome: r.outcome, score: r.score, detail: r.detail, id }) }).catch(() => {});
+  } catch (err) { /* never affects play */ }
+  return id;
+}
+
+// With a BGG password saved on the hub the play is recorded in one click; otherwise BGG's own form opens.
+async function showBggButton(id) {
+  const host = document.getElementById('bgg-box');
+  host.textContent = '';
+  if (!id) return;
+  let user = null;
+  try { const r = await fetch(HUB + '/api/me', { credentials: 'include' }); user = r.ok ? (await r.json()).user : null; } catch (err) { return; }
+  if (!user || !G || G.phase !== 'game-over') return;
+  if (!user.bgg) {
+    const s = document.createElement('button'); s.textContent = 'Set your BGG name to log plays';
+    s.onclick = () => window.open(HUB + '/profile', '_blank', 'noopener');
+    host.append(s); return;
+  }
+  const b = document.createElement('button'); b.textContent = user.bggLogin ? 'Log to BGG' : 'Log on BGG';
+  const note = document.createElement('div'); note.style.cssText = 'font-size:11px;color:var(--ink-soft);margin-top:4px';
+  b.onclick = async () => {
+    if (user.bggLogin) {
+      try {
+        const r = await fetch(HUB + '/api/bgg/log', { method: 'POST', credentials: 'include', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ game: 'shuttlewar', solo: id }) });
+        if (r.ok) { b.textContent = 'Logged on BGG ✓'; b.disabled = true; note.textContent = ''; return; }
+        note.textContent = ((await r.json().catch(() => ({}))).error || 'Could not log it automatically.') + ' The BGG form is open.';
+      } catch (err) { note.textContent = 'Could not reach the hub. The BGG form is open.'; }
+    }
+    window.open('https://boardgamegeek.com/geekplay.php?action=new&objecttype=thing&objectid=' + BGG_ID, '_blank', 'noopener');
+  };
+  host.append(b, note);
 }
 
 // ── Input ─────────────────────────────────────────────────────────────────────
