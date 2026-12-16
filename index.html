@@ -72,8 +72,8 @@ button.danger  { background: #f9d2cc; }
   <div id="grid-wrap"><svg id="grid"></svg></div>
   <div id="panel">
     <div class="box" id="score-box">
-      <div class="score"><div class="score-val" id="sc-shuttle">0</div><div class="score-label">SHUTTLE</div></div>
-      <div class="score"><div class="score-val" id="sc-sat">0</div><div class="score-label">SATELLITES</div></div>
+      <div class="score"><div class="score-val" id="sc-shuttle">0</div><div class="score-label" id="lb-shuttle">SHUTTLE</div></div>
+      <div class="score"><div class="score-val" id="sc-sat">0</div><div class="score-label" id="lb-sat">SATELLITES</div></div>
     </div>
     <div class="box" id="status-box"><h2>Status</h2><div id="status-content"></div></div>
     <div id="phase-box">Press <b>New Game</b> to begin.</div>
@@ -83,7 +83,8 @@ button.danger  { background: #f9d2cc; }
       <button id="btn-advance" class="primary" style="display:none">Advance</button>
       <div id="variant-select" style="display:none">
         <div style="font-size:11px;color:#6688cc;margin-bottom:4px;letter-spacing:1px">VARIANT</div>
-        <label style="font-size:12px;cursor:pointer;display:block;margin:3px 0"><input type="radio" name="variant" value="standard" checked> Standard</label>
+        <label style="font-size:12px;cursor:pointer;display:block;margin:3px 0"><input type="radio" name="variant" value="survival" checked> Shuttlewar Survival</label>
+        <label style="font-size:12px;cursor:pointer;display:block;margin:3px 0"><input type="radio" name="variant" value="standard"> Standard</label>
         <label style="font-size:12px;cursor:pointer;display:block;margin:3px 0"><input type="radio" name="variant" value="supershuttle"> Supershuttle</label>
         <label style="font-size:12px;cursor:pointer;display:block;margin:3px 0"><input type="radio" name="variant" value="totalshuttlewar"> Total Shuttlewar</label>
       </div>
@@ -162,6 +163,7 @@ function newGame() {
   const variant = document.querySelector('input[name="variant"]:checked').value;
   const isTSW   = variant === 'totalshuttlewar';
   const isSuper = variant === 'supershuttle';
+  const isSurvival = variant === 'survival'; // standard rules, one shuttle; the aim is to clear the satellites in as few hexes of movement as possible (2 per turn)
 
   // Satellite setup
   let sats, setupLabel;
@@ -196,11 +198,13 @@ function newGame() {
     setupKey: setupLabel,
     supershuttle: isSuper,
     totalShuttlewar: isTSW,
+    survival: isSurvival,
   };
 
   clearLog();
   document.getElementById('bgg-box').textContent = '';
-  log(`Setup ${setupLabel} — ${isTSW?'Total Shuttlewar':isSuper?'Supershuttle':'Standard'}`, 'turn');
+  log(`Setup ${setupLabel} — ${variantName()}`, 'turn');
+  if (isSurvival) log('Destroy all three satellites in as few moves as you can (every turn counts 2 hexes). A laser that is shot off is repaired when you wrap around.');
   G.sats.forEach(s=>log(`  Sat ${s.id+1} @ ${s.h}: ${s.type==='laser'?'LASER':'MINE'}`));
   log(`=== Turn 1 ===`, 'turn');
   doEntry();
@@ -243,6 +247,7 @@ function doEntry() {
   const roll = d6();
   const entryHex = roll*10;
   cs().ghost = entryHex;
+  if (G.survival && cs().laserGone) { cs().laserGone = false; log(`Shuttle laser repaired.`, 'good'); } // wrapped around
   G.phase = 'entry-move2';
   log(`Shuttle${slabel()} enters at ${entryHex} (die: ${roll})`);
   render();
@@ -372,7 +377,29 @@ function checkEnd() {
   return false;
 }
 
+const variantName = () => G.survival ? 'Shuttlewar Survival' : G.totalShuttlewar ? 'Total Shuttlewar' : G.supershuttle ? 'Supershuttle' : 'Standard';
+
+// Shuttlewar Survival: win by destroying every satellite while the shuttle still flies; the score is the hexes the shuttle moved: 2 for every turn played (lower is better).
+function endSurvival() {
+  G.phase = 'game-over';
+  const won = !G.shuttles[0].dead;
+  const moves = G.turn * 2; // two hexes of movement every turn
+  log(`=== GAME OVER ===`, 'turn');
+  let detail;
+  if (won) {
+    log(`All satellites destroyed in ${G.turn} turn${G.turn===1?'':'s'} (${moves} hexes). You win! Score: ${moves} (lower is better).`, 'good');
+    detail = `Shuttlewar Survival, setup ${G.setupKey}: all satellites destroyed in ${G.turn} turns (${moves} hexes moved).`;
+  } else {
+    log(`The shuttle was destroyed on turn ${G.turn} with ${G.sc.shuttle} of 3 satellites down. You lose.`, 'warn');
+    detail = `Shuttlewar Survival, setup ${G.setupKey}: shuttle destroyed on turn ${G.turn}, ${G.sc.shuttle} of 3 satellites destroyed.`;
+  }
+  const runId = reportSoloResult(won ? { outcome: 'won', score: moves, detail } : { outcome: 'lost', detail });
+  showBggButton(runId);
+  render();
+}
+
 function endGame() {
+  if (G.survival) { endSurvival(); return; }
   G.phase = 'game-over';
   let ss=G.sc.shuttle, sat=G.sc.sat;
   if (G.totalShuttlewar) { ss=Math.ceil(ss/2); sat=Math.ceil(sat/2); }
@@ -383,7 +410,7 @@ function endGame() {
   if (G.totalShuttlewar) log('(Victory points halved per Total Shuttlewar rules)');
   log(`Shuttle: ${ss}pt  Satellites: ${sat}pt`);
   log(`${victor} — ${levels[Math.min(absDiff,3)]}!`, diff>=0?'good':'warn');
-  const variant = G.totalShuttlewar ? 'Total Shuttlewar' : G.supershuttle ? 'Supershuttle' : 'Standard';
+  const variant = variantName();
   const runId = reportSoloResult({ outcome: diff>=0 ? 'won' : 'lost', score: ss,
     detail: `${variant}, setup ${G.setupKey}: shuttle ${ss} pt, satellites ${sat} pt (${levels[Math.min(absDiff,3)]}).` });
   showBggButton(runId);
@@ -649,8 +676,11 @@ function renderGrid() {
 }
 
 function renderStatus() {
+  const surv = !!(G && G.survival);
+  document.getElementById('lb-shuttle').textContent = surv ? 'SATELLITES DOWN' : 'SHUTTLE';
+  document.getElementById('lb-sat').textContent     = surv ? 'TURN' : 'SATELLITES';
   document.getElementById('sc-shuttle').textContent = G ? G.sc.shuttle : 0;
-  document.getElementById('sc-sat').textContent     = G ? G.sc.sat    : 0;
+  document.getElementById('sc-sat').textContent     = G ? (surv ? G.turn : G.sc.sat) : 0;
 
   const box = document.getElementById('status-content');
   if (!G) { box.innerHTML=''; return; }
