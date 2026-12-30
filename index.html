@@ -28,6 +28,9 @@ svg#grid { display: block; cursor: default; }
 .hex-mine     { fill: #e8806a; stroke: #b8322a; }
 .hex-laser.hex-target { fill: #f0a35a; stroke: #c4571a; }
 .hex-mine.hex-target  { fill: #d9605a; stroke: #8a1a1a; }
+/* Target outline, drawn over the whole board so neighbouring hexes can't clip it */
+.target-halo  { fill: none; stroke: #fff; stroke-width: 8; pointer-events: none; }
+.target-ring  { fill: none; stroke: #a3160c; stroke-width: 5; pointer-events: none; }
 
 /* Edges */
 .edge-label   { font-size: 9px; fill: #3f56b0; text-anchor: middle; dominant-baseline: middle; }
@@ -108,11 +111,11 @@ function center(h) {
   return { x: c*HW + (r%2===1 ? HW/2 : 0) + PAD + HW/2, y: (r-1)*VS + PAD + HH/2 };
 }
 
-function pts(h) {
+function pts(h, rad=SZ) {
   const {x,y} = center(h);
   return Array.from({length:6}, (_,i) => {
     const a = Math.PI/3*i - Math.PI/6;
-    return `${x+SZ*Math.cos(a)},${y+SZ*Math.sin(a)}`;
+    return `${x+rad*Math.cos(a)},${y+rad*Math.sin(a)}`;
   }).join(' ');
 }
 
@@ -645,6 +648,12 @@ function renderGrid() {
       svg.appendChild(Object.assign(el('text',{x,y:y-1,class:'hex-piece-lbl'}),
         {textContent:sat.type==='laser'?'L':'M'}));
     }
+  }
+
+  // Target outlines
+  for (const h of targetSet) {
+    for (const c of ['target-halo','target-ring'])
+      svg.appendChild(el('polygon',{points:pts(h,SZ-2),class:c}));
   }
 
   // Spinward exit arrows
